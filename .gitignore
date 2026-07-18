@@ -1,0 +1,3 @@
+install_openrouter_translator.log
+*.bak-codex-*
+dist/
