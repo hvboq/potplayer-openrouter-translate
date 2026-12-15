@@ -7,6 +7,7 @@ $ErrorActionPreference = "Stop"
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
 	$OutputDir = Join-Path -Path $PSScriptRoot -ChildPath "dist"
 }
+$OutputDir = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir))
 
 $packageName = "potplayer-openrouter-translate"
 $zipPath = Join-Path -Path $OutputDir -ChildPath "$packageName.zip"

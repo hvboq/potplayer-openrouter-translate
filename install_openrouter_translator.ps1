@@ -8,15 +8,10 @@ $ErrorActionPreference = "Stop"
 
 function Get-CanonicalPath {
 	param(
-		[string]$Path,
-		[string]$BasePath
+		[string]$Path
 	)
 
-	if ([System.IO.Path]::IsPathRooted($Path)) {
-		return [System.IO.Path]::GetFullPath($Path)
-	}
-
-	return [System.IO.Path]::GetFullPath((Join-Path -Path $BasePath -ChildPath $Path))
+	return [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
 }
 
 function Write-InstallLog {
@@ -47,9 +42,9 @@ $destinationExisted = $false
 $logPathValidated = $false
 
 try {
-	$SourcePath = Get-CanonicalPath -Path $SourcePath -BasePath $PSScriptRoot
-	$DestinationPath = Get-CanonicalPath -Path $DestinationPath -BasePath $PSScriptRoot
-	$LogPath = Get-CanonicalPath -Path $LogPath -BasePath $PSScriptRoot
+	$SourcePath = Get-CanonicalPath -Path $SourcePath
+	$DestinationPath = Get-CanonicalPath -Path $DestinationPath
+	$LogPath = Get-CanonicalPath -Path $LogPath
 
 	if (Test-Path -LiteralPath $DestinationPath -PathType Container) {
 		throw "DestinationPath must be a file path, not a directory: $DestinationPath"
