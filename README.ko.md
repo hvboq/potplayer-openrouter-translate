@@ -94,6 +94,7 @@ API 키는 이 저장소에 저장하지 않지만 PotPlayer 로그인 설정에
 
 ```angelscript
 string OpenRouterEndpoint = "https://openrouter.ai/api/v1/chat/completions";
+bool AllowCustomEndpointHost = false;
 string DefaultModel = "";
 string AppReferer = "";
 string AppTitle = "";
@@ -118,11 +119,11 @@ int MaxCacheItems = 256;
 
 - 로그인 창의 모델 칸과 `DefaultModel`을 모두 비우면 OpenRouter 계정 기본 모델을 사용합니다.
 - `ProtectSubtitleMarkup`은 `<i>`, `</font>`, `{\\an8}` 같은 태그를 한 자막당 최대 128개까지 번역 전에 보호하고 나중에 복원합니다. 한도를 넘으면 뒤쪽 태그를 보호 없이 보내지 않고 요청을 중단합니다.
-- `EnableQualityRetry`는 출력 형식이 손상된 경우 최대 `MaxQualityRetries`번 추가 과금 가능한 요청을 보낼 수 있습니다(기본 1번).
-- `EnableSubtitleCache`는 모델·개인정보 설정·언어·자막 원문이 같으면 로그아웃 또는 확장 재로드 전까지 기존 결과를 사용합니다.
-- `DebugMode`는 문제를 찾을 때만 켜세요. OpenRouter 오류가 자막으로 표시될 수 있으며, 활성 API 키와 정확히 같은 문자열은 가립니다.
-- 모델 응답이 느리다면 `RequestTimeoutMs`를 늘려 보세요.
-- `OpenRouterEndpoint`는 공식 HTTPS URL로 유지하세요. 확장은 설정된 엔드포인트로 Bearer 키와 자막을 보내므로 신뢰할 수 없는 서버 주소를 넣으면 안 됩니다.
+- `EnableQualityRetry`는 출력 형식이 손상된 경우 최대 `MaxQualityRetries`번 추가 과금 가능한 요청을 보낼 수 있습니다(기본 1번, 최대 `5`회로 제한).
+- `EnableSubtitleCache`는 모델·개인정보 설정·언어·자막 원문이 같으면 로그아웃 또는 확장 재로드 전까지 기존 결과를 사용합니다(`MaxCacheItems`는 `0`–`4096` 범위로 제한).
+- `DebugMode`는 문제를 찾을 때만 켜세요. OpenRouter 오류가 자막으로 표시될 수 있으며, 활성 API 키·`sk-or-...` 키·`Authorization` / `Proxy-Authorization` / `Bearer` 인증 정보·URL 사용자 정보·비밀 쿼리/헤더 값은 `[REDACTED]`로 가립니다.
+- 모델 응답이 느리다면 `RequestTimeoutMs`를 늘려 보세요(양수일 때 `1000`–`300000` ms 범위로 제한).
+- `OpenRouterEndpoint`는 공식 HTTPS URL로 유지하세요. 기본값(`AllowCustomEndpointHost = false`)에서는 자격 증명·쿼리 문자열·프래그먼트가 없는 `https://openrouter.ai`(및 `*.openrouter.ai`) 엔드포인트만 허용합니다. 신뢰할 수 있는 HTTPS 프록시를 직접 사용하는 경우에만 `AllowCustomEndpointHost = true`로 바꾸세요.
 
 ### 제공자 개인정보 설정
 
