@@ -95,6 +95,7 @@ User-editable defaults live near the top of `SubtitleTranslate - OpenRouter.as`:
 
 ```angelscript
 string OpenRouterEndpoint = "https://openrouter.ai/api/v1/chat/completions";
+bool AllowCustomEndpointHost = false;
 string DefaultModel = "";
 string AppReferer = "";
 string AppTitle = "";
@@ -119,11 +120,11 @@ Notes:
 
 - Leave `DefaultModel` empty to use the OpenRouter account default when the login model field is also blank.
 - `ProtectSubtitleMarkup` protects up to 128 tags such as `<i>`, `</font>`, and `{\\an8}` before translation and restores them afterward. If a single subtitle exceeds that limit, the extension aborts the request instead of sending later tags unprotected.
-- `EnableQualityRetry` can issue up to `MaxQualityRetries` extra billable requests when output formatting appears damaged (one by default).
-- `EnableSubtitleCache` reuses results for the same model, privacy settings, languages, and subtitle text until logout or extension reload.
-- Enable `DebugMode` only while troubleshooting. API errors can then appear as subtitle text; an exact occurrence of the active API key is redacted.
-- Increase `RequestTimeoutMs` if the selected model is slow.
-- Keep `OpenRouterEndpoint` on the official HTTPS URL. The extension sends the Bearer key and subtitle text to whichever endpoint is configured, so never point it at an untrusted server.
+- `EnableQualityRetry` can issue up to `MaxQualityRetries` extra billable requests when output formatting appears damaged (one by default, clamped to `0`–`5`).
+- `EnableSubtitleCache` reuses results for the same model, privacy settings, languages, and subtitle text until logout or extension reload (`MaxCacheItems` is clamped to `0`–`4096`).
+- Enable `DebugMode` only while troubleshooting. API errors can then appear as subtitle text; active API keys, `sk-or-...` keys, `Authorization` / `Proxy-Authorization` / `Bearer` credentials, URL userinfo, and secret query/header values are redacted.
+- Increase `RequestTimeoutMs` if the selected model is slow (clamped to `1000`–`300000` ms when positive).
+- Keep `OpenRouterEndpoint` on the official HTTPS URL. By default, only `https://openrouter.ai` (and `*.openrouter.ai`) endpoints without credentials, query strings, or fragments are accepted (`AllowCustomEndpointHost = false`). Only set `AllowCustomEndpointHost = true` if you intentionally route through a trusted HTTPS proxy.
 
 ### Provider Privacy Controls
 
