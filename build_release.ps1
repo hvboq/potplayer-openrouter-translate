@@ -7,10 +7,18 @@ $ErrorActionPreference = "Stop"
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
 	$OutputDir = Join-Path -Path $PSScriptRoot -ChildPath "dist"
 }
-$OutputDir = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir))
+$OutputDir = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir.Trim()))
 
 $packageName = "potplayer-openrouter-translate"
 $zipPath = Join-Path -Path $OutputDir -ChildPath "$packageName.zip"
+
+if (Test-Path -LiteralPath $OutputDir -PathType Leaf) {
+	throw "OutputDir must be a directory path, not a file: $OutputDir"
+}
+
+if (Test-Path -LiteralPath $zipPath -PathType Container) {
+	throw "Release zip destination must be a file path, not a directory: $zipPath"
+}
 
 $files = @(
 	(Join-Path -Path $PSScriptRoot -ChildPath "SubtitleTranslate - OpenRouter.as"),
@@ -27,13 +35,27 @@ foreach ($file in $files) {
 	}
 }
 
-New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
+[System.IO.Directory]::CreateDirectory($OutputDir) | Out-Null
 $temporaryZipPath = Join-Path -Path $OutputDir -ChildPath (".{0}.tmp-{1}.zip" -f $packageName, ([guid]::NewGuid().ToString("N")))
 
 try {
-	Compress-Archive -LiteralPath $files -DestinationPath $temporaryZipPath
-
+	Add-Type -AssemblyName System.IO.Compression
 	Add-Type -AssemblyName System.IO.Compression.FileSystem
+	$createArchive = [System.IO.Compression.ZipFile]::Open($temporaryZipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+	try {
+		foreach ($file in $files) {
+			[System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+				$createArchive,
+				$file,
+				[System.IO.Path]::GetFileName($file),
+				[System.IO.Compression.CompressionLevel]::Optimal
+			) | Out-Null
+		}
+	}
+	finally {
+		$createArchive.Dispose()
+	}
+
 	$archive = [System.IO.Compression.ZipFile]::OpenRead($temporaryZipPath)
 	try {
 		$actualEntries = @($archive.Entries | ForEach-Object { $_.FullName } | Sort-Object)
