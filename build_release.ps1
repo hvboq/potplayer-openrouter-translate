@@ -7,7 +7,13 @@ $ErrorActionPreference = "Stop"
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
 	$OutputDir = Join-Path -Path $PSScriptRoot -ChildPath "dist"
 }
-$OutputDir = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir.Trim()))
+$provider = $null
+$drive = $null
+$resolvedOutputDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir.Trim(), [ref]$provider, [ref]$drive)
+if ($null -eq $provider -or $provider.Name -ne "FileSystem") {
+	throw "OutputDir must use a FileSystem path: $OutputDir"
+}
+$OutputDir = [System.IO.Path]::GetFullPath($resolvedOutputDir)
 
 $packageName = "potplayer-openrouter-translate"
 $zipPath = Join-Path -Path $OutputDir -ChildPath "$packageName.zip"
@@ -60,7 +66,7 @@ try {
 	try {
 		$actualEntries = @($archive.Entries | ForEach-Object { $_.FullName } | Sort-Object)
 		$expectedEntries = @($files | ForEach-Object { [System.IO.Path]::GetFileName($_) } | Sort-Object)
-		if (($actualEntries -join "`n") -ne ($expectedEntries -join "`n")) {
+		if (($actualEntries -join "`n") -cne ($expectedEntries -join "`n")) {
 			throw "Release archive verification failed: unexpected file list."
 		}
 	}
