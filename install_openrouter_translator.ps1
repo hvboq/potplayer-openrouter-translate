@@ -11,7 +11,13 @@ function Get-CanonicalPath {
 		[string]$Path
 	)
 
-	return [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path.Trim()))
+	$provider = $null
+	$drive = $null
+	$resolvedPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path.Trim(), [ref]$provider, [ref]$drive)
+	if ($null -eq $provider -or $provider.Name -ne "FileSystem") {
+		throw "Path must use the FileSystem provider: $Path"
+	}
+	return [System.IO.Path]::GetFullPath($resolvedPath)
 }
 
 function Write-InstallLog {
@@ -54,6 +60,16 @@ try {
 	$DestinationPath = Get-CanonicalPath -Path $DestinationPath
 	$LogPath = Get-CanonicalPath -Path $LogPath
 
+	if (Test-Path -LiteralPath $LogPath -PathType Container) {
+		throw "LogPath must be a file path, not a directory: $LogPath"
+	}
+
+	$pathComparer = [System.StringComparer]::OrdinalIgnoreCase
+	if ($pathComparer.Equals($SourcePath, $LogPath) -or $pathComparer.Equals($DestinationPath, $LogPath)) {
+		throw "LogPath must not point to the source or destination file."
+	}
+	$logPathValidated = $true
+
 	if (Test-Path -LiteralPath $DestinationPath -PathType Container) {
 		throw "DestinationPath must be a file path, not a directory: $DestinationPath"
 	}
@@ -67,18 +83,9 @@ try {
 		throw "PotPlayer translation extension directory not found: $destinationDirectory"
 	}
 
-	if (Test-Path -LiteralPath $LogPath -PathType Container) {
-		throw "LogPath must be a file path, not a directory: $LogPath"
-	}
-
-	$pathComparer = [System.StringComparer]::OrdinalIgnoreCase
 	if ($pathComparer.Equals($SourcePath, $DestinationPath)) {
 		throw "SourcePath and DestinationPath must be different files."
 	}
-	if ($pathComparer.Equals($SourcePath, $LogPath) -or $pathComparer.Equals($DestinationPath, $LogPath)) {
-		throw "LogPath must not point to the source or destination file."
-	}
-	$logPathValidated = $true
 
 	if (-not (Test-Path -LiteralPath $SourcePath -PathType Leaf)) {
 		throw "Source file not found: $SourcePath"

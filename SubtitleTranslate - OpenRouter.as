@@ -573,8 +573,7 @@ string NormalizeAndValidateEndpoint(string rawEndpoint)
 	if (ContainsControlOrWhitespace(url)) return "";
 	if (url.find("\\") >= 0 || url.find("?") >= 0 || url.find("#") >= 0) return "";
 
-	string scheme = url.substr(0, 8);
-	scheme.MakeLower();
+	string scheme = ToAsciiLower(url.substr(0, 8));
 	if (scheme != "https://") return "";
 
 	int slashIdx = url.find("/", 8);
@@ -593,12 +592,11 @@ string NormalizeAndValidateEndpoint(string rawEndpoint)
 		if (!TryParseStrictPositiveInt(portPart, port) || port < 1 || port > 65535) return "";
 	}
 
-	host.MakeLower();
+	host = ToAsciiLower(host);
 	if (!IsValidHostname(host)) return "";
 	if (!AllowCustomEndpointHost && !IsAllowedOpenRouterHost(host)) return "";
 
-	string pathLower = path;
-	pathLower.MakeLower();
+	string pathLower = ToAsciiLower(path);
 	if (pathLower.find("%00") >= 0 || pathLower.find("%0a") >= 0 || pathLower.find("%0d") >= 0) return "";
 	if (pathLower.find("%2e") >= 0 || pathLower.find("%2f") >= 0 || pathLower.find("%5c") >= 0) return "";
 	if (path.find("//") >= 0) return "";
@@ -644,14 +642,12 @@ string SanitizeRefererHeader(string raw)
 	int prefixLen = 0;
 	if (value.length() > 8)
 	{
-		string p8 = value.substr(0, 8);
-		p8.MakeLower();
+		string p8 = ToAsciiLower(value.substr(0, 8));
 		if (p8 == "https://") prefixLen = 8;
 	}
 	if (prefixLen == 0 && value.length() > 7)
 	{
-		string p7 = value.substr(0, 7);
-		p7.MakeLower();
+		string p7 = ToAsciiLower(value.substr(0, 7));
 		if (p7 == "http://") prefixLen = 7;
 	}
 	if (prefixLen == 0) return "";
@@ -677,7 +673,7 @@ string SanitizeRefererHeader(string raw)
 		if (!TryParseStrictPositiveInt(portPart, port) || port < 1 || port > 65535) return "";
 	}
 
-	host.MakeLower();
+	host = ToAsciiLower(host);
 	if (!IsValidHostname(host)) return "";
 	return value;
 }
@@ -727,10 +723,8 @@ string ReplaceAllCaseInsensitive(string text, string needle, string replacement)
 {
 	if (text.empty() || needle.empty()) return text;
 
-	string needleLower = needle;
-	needleLower.MakeLower();
-	string lower = text;
-	lower.MakeLower();
+	string needleLower = ToAsciiLower(needle);
+	string lower = ToAsciiLower(text);
 
 	string ret = "";
 	int pos = 0;
@@ -758,8 +752,7 @@ string RedactTokenWithPrefix(string text, string prefixLower)
 	if (text.empty() || prefixLower.empty()) return text;
 
 	string mask = "[REDACTED]";
-	string lower = text;
-	lower.MakeLower();
+	string lower = ToAsciiLower(text);
 	int pos = 0;
 	int prefixLen = prefixLower.length();
 
@@ -786,8 +779,7 @@ string RedactTokenWithPrefix(string text, string prefixLower)
 		{
 			string tail = valueEnd < text.length() ? text.substr(valueEnd) : "";
 			text = text.substr(0, idx) + mask + tail;
-			lower = text;
-			lower.MakeLower();
+			lower = ToAsciiLower(text);
 			pos = idx + mask.length();
 		}
 		else
@@ -804,8 +796,7 @@ string RedactAfterPrefix(string text, string prefixLower, bool requireBoundary, 
 	if (text.empty() || prefixLower.empty()) return text;
 
 	string mask = "[REDACTED]";
-	string lower = text;
-	lower.MakeLower();
+	string lower = ToAsciiLower(text);
 	int pos = 0;
 	int prefixLen = prefixLower.length();
 
@@ -858,8 +849,7 @@ string RedactAfterPrefix(string text, string prefixLower, bool requireBoundary, 
 				string nextCh = text.substr(schemeEnd, 1);
 				if (nextCh == " " || nextCh == "\t")
 				{
-					string scheme = text.substr(valueStart, schemeEnd - valueStart);
-					scheme.MakeLower();
+					string scheme = ToAsciiLower(text.substr(valueStart, schemeEnd - valueStart));
 					if (IsAuthScheme(scheme))
 					{
 						valueStart = schemeEnd;
@@ -907,8 +897,7 @@ string RedactAfterPrefix(string text, string prefixLower, bool requireBoundary, 
 		{
 			string tail = valueEnd < text.length() ? text.substr(valueEnd) : "";
 			text = text.substr(0, valueStart) + mask + tail;
-			lower = text;
-			lower.MakeLower();
+			lower = ToAsciiLower(text);
 			pos = valueStart + mask.length();
 		}
 		else
@@ -1451,49 +1440,64 @@ string BuildSendHeader()
 	return header;
 }
 
-string extractContentValue(JsonValue content)
+bool IsNonVisibleContentPartType(string rawType)
 {
-	if (content.isString()) return content.asString();
+	string typeStr = ToAsciiLower(rawType);
+	typeStr.Trim();
+	if (typeStr.empty()) return false;
+	if (typeStr == "refusal" || typeStr == "summary" || typeStr == "summary_text") return true;
+	if (typeStr.find("thinking") >= 0 || typeStr.find("reasoning") >= 0 || typeStr.find("thought") >= 0) return true;
+	return false;
+}
 
-	if (content.isArray())
+string extractContentPart(JsonValue part, int depth)
+{
+	if (depth > 4) return "";
+	if (part.isString()) return part.asString();
+
+	if (part.isArray())
 	{
 		string joined = "";
-		for (int i = 0, len = content.size(); i < len; i++)
+		for (int i = 0, len = part.size(); i < len; i++)
 		{
-			JsonValue part = content[i];
-			if (part.isString())
-			{
-				joined += part.asString();
-			}
-			else if (part.isObject())
-			{
-				JsonValue partType = part["type"];
-				if (partType.isString())
-				{
-					string typeStr = ToAsciiLower(partType.asString());
-					typeStr.Trim();
-					if (typeStr == "thinking" || typeStr == "reasoning" || typeStr == "thought" || typeStr == "redacted_thinking")
-					{
-						continue;
-					}
-				}
-
-				JsonValue textPart = part["text"];
-				if (textPart.isString())
-				{
-					joined += textPart.asString();
-				}
-				else
-				{
-					JsonValue nestedContent = part["content"];
-					if (nestedContent.isString()) joined += nestedContent.asString();
-				}
-			}
+			joined += extractContentPart(part[i], depth + 1);
 		}
 		return joined;
 	}
 
+	if (part.isObject())
+	{
+		JsonValue partType = part["type"];
+		if (partType.isString() && IsNonVisibleContentPartType(partType.asString()))
+		{
+			return "";
+		}
+
+		JsonValue textPart = part["text"];
+		if (textPart.isString())
+		{
+			string textStr = textPart.asString();
+			if (!textStr.empty()) return textStr;
+		}
+		else if (textPart.isObject())
+		{
+			JsonValue textValue = textPart["value"];
+			if (textValue.isString())
+			{
+				string valStr = textValue.asString();
+				if (!valStr.empty()) return valStr;
+			}
+		}
+
+		return extractContentPart(part["content"], depth + 1);
+	}
+
 	return "";
+}
+
+string extractContentValue(JsonValue content)
+{
+	return extractContentPart(content, 0);
 }
 
 string getChoiceContent(JsonValue root)
@@ -1501,11 +1505,13 @@ string getChoiceContent(JsonValue root)
 	if (root.isObject())
 	{
 		JsonValue choices = root["choices"];
-		if (choices.isArray() && choices.size() > 0)
+		if (choices.isArray())
 		{
-			JsonValue choice = choices[0];
-			if (choice.isObject())
+			for (int i = 0, len = choices.size(); i < len; i++)
 			{
+				JsonValue choice = choices[i];
+				if (!choice.isObject()) continue;
+
 				JsonValue message = choice["message"];
 				if (message.isObject())
 				{
@@ -1514,7 +1520,11 @@ string getChoiceContent(JsonValue root)
 				}
 
 				JsonValue text = choice["text"];
-				if (text.isString()) return text.asString();
+				if (text.isString())
+				{
+					string textStr = text.asString();
+					if (!textStr.empty()) return textStr;
+				}
 
 				JsonValue delta = choice["delta"];
 				if (delta.isObject())
@@ -1571,6 +1581,14 @@ string extractErrorObjectMessage(JsonValue errNode)
 		return "error code " + formatInt(code.asInt());
 	}
 
+	JsonValue errType = errNode["type"];
+	if (errType.isString())
+	{
+		string typeStr = errType.asString();
+		typeStr.Trim();
+		if (!typeStr.empty()) return typeStr;
+	}
+
 	return "";
 }
 
@@ -1585,11 +1603,14 @@ string getErrorMessage(JsonValue root)
 	bool hasChoices = choices.isArray() && choices.size() > 0;
 	if (hasChoices)
 	{
-		JsonValue choice = choices[0];
-		if (choice.isObject())
+		for (int i = 0, len = choices.size(); i < len; i++)
 		{
-			string choiceErrMsg = extractErrorObjectMessage(choice["error"]);
-			if (!choiceErrMsg.empty()) return choiceErrMsg;
+			JsonValue choice = choices[i];
+			if (choice.isObject())
+			{
+				string choiceErrMsg = extractErrorObjectMessage(choice["error"]);
+				if (!choiceErrMsg.empty()) return choiceErrMsg;
+			}
 		}
 	}
 	else
@@ -1619,13 +1640,20 @@ string getFinishReason(JsonValue root)
 	if (root.isObject())
 	{
 		JsonValue choices = root["choices"];
-		if (choices.isArray() && choices.size() > 0)
+		if (choices.isArray())
 		{
-			JsonValue choice = choices[0];
-			if (choice.isObject())
+			for (int i = 0, len = choices.size(); i < len; i++)
 			{
+				JsonValue choice = choices[i];
+				if (!choice.isObject()) continue;
+
 				JsonValue finishReason = choice["finish_reason"];
-				if (finishReason.isString()) return finishReason.asString();
+				if (finishReason.isString())
+				{
+					string reason = ToAsciiLower(finishReason.asString());
+					reason.Trim();
+					if (!reason.empty()) return reason;
+				}
 			}
 		}
 	}
@@ -1686,6 +1714,91 @@ string BuildPostBody(string systemPrompt, string userText)
 	return "{" + modelStr + BuildProviderOptions() + paramsStr + "\"stream\": false,\"messages\": [{ \"role\": \"system\", \"content\": \"" + EscapeJson(systemPrompt) + "\" },{ \"role\": \"user\", \"content\": \"" + EscapeJson(userText) + "\" }]}";
 }
 
+string StripUtf8Bom(string text)
+{
+	if (text.length() >= 3 && text.substr(0, 3) == "\xEF\xBB\xBF")
+	{
+		return text.substr(3);
+	}
+	return text;
+}
+
+bool TryParseSseResponse(string body, bool isHttpError, int status, string &out content, string &out errOut)
+{
+	content = "";
+	errOut = "";
+
+	string normalized = body;
+	normalized.replace("\r\n", "\n");
+	normalized.replace("\r", "\n");
+
+	string assembled = "";
+	string lastFinishReason = "";
+	bool parsedAnyChunk = false;
+	JsonReader reader;
+
+	int pos = 0;
+	int len = normalized.length();
+	while (pos < len)
+	{
+		int nl = normalized.find("\n", pos);
+		string line = nl < 0 ? normalized.substr(pos) : normalized.substr(pos, nl - pos);
+		pos = nl < 0 ? len : nl + 1;
+
+		string probe = line;
+		probe.Trim();
+		if (probe.empty() || probe.substr(0, 1) == ":") continue;
+
+		if (ToAsciiLower(probe).find("data:") != 0) continue;
+		string payload = probe.substr(5);
+		payload.Trim();
+		if (payload.empty() || payload == "[DONE]") continue;
+
+		JsonValue chunkRoot;
+		if (!reader.parse(payload, chunkRoot) || !chunkRoot.isObject()) continue;
+		parsedAnyChunk = true;
+
+		string err = getErrorMessage(chunkRoot);
+		if (!err.empty())
+		{
+			if (isHttpError) errOut = RedactSecrets("HTTP " + formatInt(status) + " API error: " + err);
+			else errOut = RedactSecrets("API error: " + err);
+			return true;
+		}
+
+		string finishReason = getFinishReason(chunkRoot);
+		if (!finishReason.empty() && lastFinishReason != "error" && lastFinishReason != "content_filter" && lastFinishReason != "length")
+		{
+			lastFinishReason = finishReason;
+		}
+
+		string chunkContent = getChoiceContent(chunkRoot);
+		if (!chunkContent.empty()) assembled += chunkContent;
+	}
+
+	if (!parsedAnyChunk) return false;
+
+	if (isHttpError)
+	{
+		errOut = "HTTP error status: " + formatInt(status);
+		return true;
+	}
+	if (lastFinishReason == "error" || lastFinishReason == "content_filter")
+	{
+		errOut = "OpenRouter stopped the response: " + lastFinishReason;
+		return true;
+	}
+	if (lastFinishReason == "length")
+	{
+		errOut = "Translation was truncated. Increase RequestMaxCompletionTokens.";
+		return true;
+	}
+
+	content = assembled;
+	if (content.empty()) errOut = "No translation content in response.";
+	return true;
+}
+
 string SendTranslationRequest(string endpoint, string SendHeader, string systemPrompt, string userText)
 {
 	last_error = "";
@@ -1713,7 +1826,7 @@ string SendTranslationRequest(string endpoint, string SendHeader, string systemP
 		return "";
 	}
 
-	string json = HostGetContentHTTP(http);
+	string json = StripUtf8Bom(HostGetContentHTTP(http));
 	int status = HostGetStatusHTTP(http);
 	HostCloseHTTP(http);
 
@@ -1749,13 +1862,23 @@ string SendTranslationRequest(string endpoint, string SendHeader, string systemP
 			if (ret.empty()) last_error = "No translation content in response.";
 		}
 	}
-	else if (isHttpError)
-	{
-		last_error = "HTTP error status " + formatInt(status) + " (non-JSON response).";
-	}
 	else
 	{
-		last_error = "Could not parse JSON response.";
+		string sseContent = "";
+		string sseError = "";
+		if (TryParseSseResponse(json, isHttpError, status, sseContent, sseError))
+		{
+			ret = sseContent;
+			last_error = sseError;
+		}
+		else if (isHttpError)
+		{
+			last_error = "HTTP error status " + formatInt(status) + " (non-JSON response).";
+		}
+		else
+		{
+			last_error = "Could not parse JSON response.";
+		}
 	}
 
 	return ret;
@@ -1882,6 +2005,7 @@ bool HasInstructionalWrapper(string text, string dstLang = "")
 bool IsInvalidCleanedOutput(string cleaned, array<string> &in protectedTokens, string originalText, string dstLang)
 {
 	if (cleaned.empty()) return true;
+	if (!HasTranslatableText(cleaned, protectedTokens)) return true;
 	if (HasInstructionalWrapper(cleaned, dstLang)) return true;
 	if (ContainsUrlEncodedToken(cleaned)) return true;
 	if (HasInvalidProtectedTokens(cleaned, protectedTokens, originalText)) return true;
@@ -1892,7 +2016,7 @@ bool NeedsQualityRetry(string raw, string cleaned, array<string> &in protectedTo
 {
 	if (!EnableQualityRetry) return false;
 	if (raw.empty()) return false;
-	if (cleaned.empty()) return true;
+	if (IsInvalidCleanedOutput(cleaned, protectedTokens, originalText, dstLang)) return true;
 
 	string rawVisible = StripThinkBlocks(raw);
 	if (ContainsUrlEncodedToken(rawVisible)) return true;
